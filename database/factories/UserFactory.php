@@ -2,43 +2,77 @@
 
 namespace Database\Factories;
 
-use App\Models\User;
+use App\Models\Role;
+use App\Models\Department;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-/**
- * @extends Factory<User>
- */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
     protected static ?string $password;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+
+            'password' => static::$password ??=
+                Hash::make('Password@123'),
+
             'remember_token' => Str::random(10),
+
+            'role_id' => Role::where('slug', 'client')
+                ->firstOrFail()->id,
+
+            'department_id' => Department::inRandomOrder()
+                ->first()?->id,
+
+            'phone' => fake()->numerify('06########'),
+            'is_active' => true,
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
+    public function withRole(string $slug): static
+    {
+        return $this->state(fn () => [
+            'role_id' => Role::where('slug', $slug)
+                ->firstOrFail()->id,
+        ]);
+    }
+
+    public function technician(): static
+    {
+        return $this->withRole('technician');
+    }
+
+    public function admin(): static
+    {
+        return $this->withRole('admin');
+    }
+
+    public function manager(): static
+    {
+        return $this->withRole('manager');
+    }
+
+    public function client(): static
+    {
+        return $this->withRole('client');
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn () => [
+            'is_active' => false,
+        ]);
+    }
+
     public function unverified(): static
     {
-        return $this->state(fn (array $attributes) => [
+        return $this->state(fn () => [
             'email_verified_at' => null,
         ]);
     }
