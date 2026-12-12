@@ -18,6 +18,21 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+
+    Gate::policy(
+        \App\Models\Priority::class,
+        \App\Policies\PriorityPolicy::class
+    );
+
+    Gate::policy(
+        \App\Models\Status::class,
+        \App\Policies\StatusPolicy::class
+    );
+
+    Gate::policy(
+        \App\Models\SlaPolicy::class,
+        \App\Policies\SlaPolicyPolicy::class
+    );
         RateLimiter::for('login', function (Request $request) {
 
             $email = Str::lower(

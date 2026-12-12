@@ -36,6 +36,20 @@ class UserResource extends JsonResource
 
             'created_at' =>
                 $this->created_at?->toISOString(),
+
+            'specialties' => $this->whenLoaded(
+    'specialties',
+    fn () => $this->specialties->map(fn ($category) => [
+        'id' => $category->id,
+        'name' => $category->name,
+        'color' => $category->color,
+        'icon' => $category->icon,
+    ])
+),
+
+'deleted_at' => $this->deleted_at?->toISOString(),
+
+'updated_at' => $this->updated_at?->toISOString(),
         ];
     }
 }
