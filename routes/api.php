@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AccountRecoveryController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\TechnicianController;
 use App\Http\Controllers\Api\DepartmentController;
@@ -10,6 +11,15 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\PriorityController;
 use App\Http\Controllers\Api\StatusController;
 use App\Http\Controllers\Api\SlaPolicyController;
+use App\Http\Controllers\Api\TicketController;
+use App\Http\Controllers\Api\CommentController;
+use App\Http\Controllers\Api\AttachmentController;
+use App\Http\Controllers\Api\RatingController;
+use App\Http\Controllers\Api\KnowledgeArticleController;
+use App\Http\Controllers\Api\AdministrationController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\NotificationChannelController;
+use App\Http\Controllers\Api\TicketReportingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -137,18 +147,25 @@ Route::middleware([
 */
 
 Route::prefix('auth')->group(function () {
+    Route::post('/forgot-password', [AccountRecoveryController::class, 'forgot'])->middleware('throttle:5,1');
+    Route::post('/reset-password', [AccountRecoveryController::class, 'reset'])->middleware('throttle:5,1');
+    Route::get('/verify-email/{id}/{hash}', [AccountRecoveryController::class, 'verify'])
+        ->whereNumber('id')->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
+    Route::post('/email/resend', [AccountRecoveryController::class, 'resend'])
+        ->middleware(['auth:sanctum', 'account.active', 'throttle:3,1']);
+
 
     // Routes publiques
 
     Route::post('/register', [
         AuthController::class,
         'register'
-    ]);
+    ])->middleware('throttle:register');
 
     Route::post('/login', [
         AuthController::class,
         'login'
-    ]);
+    ])->middleware('throttle:login');
 
     // Routes protégées
 
@@ -197,6 +214,46 @@ Route::middleware([
     'account.active',
 ])->group(function () {
 
+    Route::get('/dashboard/statistics', [TicketReportingController::class, 'dashboard']);
+    Route::get('/reports/tickets.csv', [TicketReportingController::class, 'csv']);
+    Route::get('/reports/tickets.xlsx', [TicketReportingController::class, 'xlsx']);
+    Route::get('/reports/tickets.pdf', [TicketReportingController::class, 'pdf']);
+    Route::apiResource('knowledge', KnowledgeArticleController::class);
+    Route::get('/ratings/statistics', [RatingController::class, 'statistics']);
+    Route::get('/ratings', [RatingController::class, 'index']);
+    Route::get('/notifications/channels', [NotificationChannelController::class, 'configuration']);
+    Route::post('/notifications/push', [NotificationChannelController::class, 'store'])->middleware('throttle:15,1');
+    Route::get('/notifications/push/{hash}', [NotificationChannelController::class, 'status'])->where('hash', '[a-f0-9]{64}');
+    Route::delete('/notifications/push/{hash}', [NotificationChannelController::class, 'destroy'])->where('hash', '[a-f0-9]{64}');
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::patch('/notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'read'])->whereUuid('notification');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->whereUuid('notification');
+
+    Route::apiResource('tickets', TicketController::class)
+        ->only(['index', 'store', 'show', 'update', 'destroy'])
+        ->where(['ticket' => '[0-9]+']);
+
+    Route::prefix('tickets/{ticket}')->name('tickets.')->where(['ticket' => '[0-9]+'])->group(function () {
+        Route::apiResource('comments', CommentController::class)
+            ->where(['comment' => '[0-9]+']);
+        Route::get('attachments', [AttachmentController::class, 'index'])->name('attachments.index');
+        Route::post('attachments', [AttachmentController::class, 'store'])->name('attachments.store');
+        Route::get('attachments/{attachment}', [AttachmentController::class, 'download'])->whereNumber('attachment')->name('attachments.download');
+        Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereNumber('attachment')->name('attachments.destroy');
+        Route::get('rating', [RatingController::class, 'show'])->name('rating.show');
+        Route::post('rating', [RatingController::class, 'store'])->name('rating.store');
+        Route::put('rating', [RatingController::class, 'update'])->name('rating.update');
+        Route::get('history', [TicketController::class, 'history'])->name('history');
+        Route::patch('priority', [TicketController::class, 'priority'])->name('priority');
+        Route::patch('status', [TicketController::class, 'transition'])->name('status');
+        Route::put('assignment', [TicketController::class, 'assign'])->name('assignment');
+        Route::delete('assignment', [TicketController::class, 'unassign'])->name('unassign');
+        Route::get('assignments', [TicketController::class, 'assignments'])->name('assignments');
+        Route::patch('cancel', [TicketController::class, 'cancel'])->name('cancel');
+        Route::patch('restore', [TicketController::class, 'restore'])->name('restore');
+    });
+
     /*
     |--------------------------------------------------------------------------
     | Administration
@@ -204,6 +261,9 @@ Route::middleware([
     */
 
     Route::middleware('role:admin')->group(function () {
+        Route::get('/settings', [AdministrationController::class, 'settings']);
+        Route::patch('/settings', [AdministrationController::class, 'updateSettings']);
+        Route::get('/audit', [AdministrationController::class, 'audit']);
 
         // Rôles
 

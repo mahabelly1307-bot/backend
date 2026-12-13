@@ -18,6 +18,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(
+            fn (\App\Models\User $user, string $token): string => rtrim(config('app.frontend_url'), '/').'/reset-password?'
+                .http_build_query(['token' => $token, 'email' => $user->getEmailForPasswordReset()]),
+        );
 
     Gate::policy(
         \App\Models\Priority::class,

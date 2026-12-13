@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -144,6 +145,19 @@ class Ticket extends Model
         return $query->whereHas('priority', function ($q) use ($slug) {
             $q->where('slug', $slug);
         });
+    }
+
+    /** @param Builder<Ticket> $query
+     *  @return Builder<Ticket>
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return match (true) {
+            $user->isClient() => $query->forClient($user->id),
+            $user->isTechnician() => $query->forTechnician($user->id),
+            $user->hasAnyRole(['admin', 'manager']) => $query,
+            default => $query->whereRaw('1 = 0'),
+        };
     }
 
     public function scopeForClient($query, int $userId)

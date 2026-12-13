@@ -192,6 +192,11 @@ class TicketPolicy
             ], true);
     }
 
+    public function viewArchives(User $user): bool
+    {
+        return $user->is_active && $user->isAdmin();
+    }
+
     public function restore(User $user, Ticket $ticket): bool
     {
         return $user->is_active

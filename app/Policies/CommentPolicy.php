@@ -11,7 +11,7 @@ class CommentPolicy
 {
     public function view(User $user, Comment $comment): bool
     {
-        if (!$user->is_active || !$comment->ticket) {
+        if (!$user->is_active || $comment->trashed() || !$comment->ticket || $comment->ticket->trashed()) {
             return false;
         }
 
@@ -26,6 +26,7 @@ class CommentPolicy
     public function create(User $user, Ticket $ticket): bool
     {
         return $user->is_active
+            && !$ticket->trashed()
             && !in_array($ticket->status?->slug, [
                 'closed',
                 'cancelled',
