@@ -154,7 +154,11 @@ class TicketReportingController extends Controller
             'department_id' => ['nullable', 'integer', 'min:1'],
             'category_id' => ['nullable', 'integer', 'min:1'],
         ]);
-        $query = Ticket::visibleTo($request->user());
+        $user = $request->user();
+        $query = Ticket::visibleTo($user);
+        if ($user->isCompanyClient()) {
+            $query->where('tickets.company_id', $user->company_id);
+        }
         if (isset($filters['from'])) {
             $query->where('tickets.created_at', '>=', $filters['from'].' 00:00:00');
         }

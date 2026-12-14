@@ -15,6 +15,7 @@ class StatusPolicy
                 'manager',
                 'technician',
                 'client',
+                'company_client',
             ]);
     }
 

@@ -41,13 +41,12 @@ class TicketNotifications
 
         $database = Setting::getValue('database_notifications_enabled', true);
         $email = Setting::getValue('email_notifications_enabled', false)
-            && ! in_array(config('mail.default'), ['log', 'array', null], true);
+            && OutboundMail::available();
         if (! $database && ! $email) {
             return;
         }
 
-        $staffOnly = $event === 'rating.low' || str_starts_with($event, 'sla.');
-        $internal = $staffOnly || $event === 'comment.internal_created';
+        $internal = $event === 'rating.low' || str_starts_with($event, 'sla.') || $event === 'comment.internal_created';
         $technician = $event === 'rating.low' ? null : $ticket->activeAssignment()->value('technician_id');
         $owner = $internal ? null : $ticket->user_id;
         $recipients = User::active()->where(function ($users) use ($technician, $owner) {
@@ -65,7 +64,7 @@ class TicketNotifications
 
         $payload = ['event' => $event, 'label' => self::LABELS[$event], 'ticket_id' => $ticket->id, 'reference' => $ticket->reference];
         $push = $database && BrowserPush::enabled();
-        $recipients->chunkById(100, function ($users) use ($database, $email, $push, $payload) {
+        $recipients->chunkById(100, function ($users) use ($database, $email, $push, $payload, $internal) {
             $subscriptions = $push ? PushSubscription::whereIn('user_id', $users->modelKeys())->get(['id', 'user_id'])->groupBy('user_id') : collect();
             foreach ($users as $user) {
                 if ($database) {
@@ -77,7 +76,7 @@ class TicketNotifications
                     }
                 }
                 if ($email && $user->email_verified_at !== null) {
-                    $user->notify(new TicketMail($payload['label'], $payload['reference']));
+                    $user->notify(new TicketMail($payload['label'], $payload['reference'], $payload['ticket_id'], $internal));
                 }
             }
         });

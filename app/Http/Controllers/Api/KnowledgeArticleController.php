@@ -79,7 +79,7 @@ class KnowledgeArticleController extends Controller
     public function destroy(Request $request, string $article): Response
     {
         abort_unless($this->canManage($request), 403);
-        KnowledgeArticle::where('slug', $article)->firstOrFail()->update(['is_published' => false, 'published_at' => null]);
+        KnowledgeArticle::where('slug', $article)->firstOrFail()->delete();
 
         return response()->noContent();
     }
@@ -94,7 +94,7 @@ class KnowledgeArticleController extends Controller
         return $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:30000'],
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'is_published' => ['required', 'boolean'],
         ]);
     }

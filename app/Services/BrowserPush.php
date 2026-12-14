@@ -13,6 +13,7 @@ class BrowserPush
         return filled(config('notification_channels.push.subject'))
             && filled(config('notification_channels.push.public_key'))
             && filled(config('notification_channels.push.private_key'))
+            && Setting::getValue('database_notifications_enabled', true)
             && Setting::getValue('push_notifications_enabled', true);
     }
 

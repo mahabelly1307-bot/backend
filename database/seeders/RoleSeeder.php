@@ -26,9 +26,14 @@ class RoleSeeder extends Seeder
                 'description' => 'Traitement des réclamations.',
             ],
             [
-                'name' => 'Client',
+                'name' => 'Client individuel',
                 'slug' => 'client',
                 'description' => 'Création et suivi des réclamations.',
+            ],
+            [
+                'name' => 'Responsable entreprise',
+                'slug' => 'company_client',
+                'description' => 'Suit les réclamations et gère les services de son entreprise.',
             ],
         ];
 

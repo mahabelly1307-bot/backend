@@ -8,6 +8,8 @@ use App\Http\Requests\Category\UpdateCategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class CategoryController extends Controller
@@ -97,13 +99,24 @@ class CategoryController extends Controller
         UpdateCategoryRequest $request,
         Category $category
     ) {
-        $category->update($request->validated());
+        $category = $this->updateLocked($category, $request->validated());
 
         return response()->json([
             'success' => true,
             'message' => 'Catégorie modifiée avec succès.',
             'category' => new CategoryResource($category),
         ]);
+    }
+
+    public function destroy(Category $category): Response
+    {
+        Gate::authorize('delete', $category);
+
+        DB::transaction(function () use ($category) {
+            Category::query()->lockForUpdate()->findOrFail($category->id)->delete();
+        }, attempts: 3);
+
+        return response()->noContent();
     }
 
     public function updateStatus(
@@ -116,14 +129,22 @@ class CategoryController extends Controller
             'is_active' => ['required', 'boolean'],
         ]);
 
-        $category->update([
-            'is_active' => $data['is_active'],
-        ]);
+        $category = $this->updateLocked($category, $data);
 
         return response()->json([
             'success' => true,
             'message' => 'État de la catégorie modifié.',
             'category' => new CategoryResource($category),
         ]);
+    }
+
+    private function updateLocked(Category $category, array $data): Category
+    {
+        return DB::transaction(function () use ($category, $data) {
+            $current = Category::query()->lockForUpdate()->findOrFail($category->id);
+            $current->update($data);
+
+            return $current;
+        }, attempts: 3);
     }
 }

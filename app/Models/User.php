@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Notifications\AccountResetMail;
+use App\Notifications\AccountVerificationMail;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -42,6 +45,11 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class);
     }
 
+    public function notifications()
+    {
+        return $this->morphMany(InboxNotification::class, 'notifiable')->latest();
+    }
+
     public function department()
     {
         return $this->belongsTo(Department::class);
@@ -76,6 +84,16 @@ class User extends Authenticatable
             TicketAssignment::class,
             'assigned_by'
         );
+    }
+
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new AccountResetMail($token, $this->email));
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        $this->notify(new AccountVerificationMail($this->email));
     }
 
     public function comments()
@@ -150,7 +168,17 @@ class User extends Authenticatable
 
     public function isClient(): bool
     {
-        return $this->hasRole('client');
+        return $this->hasAnyRole(['client', 'company_client']);
+    }
+
+    public function isCompanyClient(): bool
+    {
+        return $this->hasRole('company_client');
+    }
+
+    public function company()
+    {
+        return $this->belongsTo(Company::class);
     }
 
     // Scopes
@@ -170,7 +198,7 @@ class User extends Authenticatable
     public function scopeClients($query)
     {
         return $query->whereHas('role', function ($q) {
-            $q->where('slug', 'client');
+            $q->whereIn('slug', ['client', 'company_client']);
         });
     }
 

@@ -125,6 +125,7 @@ class CommentTest extends TestCase
         Sanctum::actingAs($admin);
         $this->deleteJson($message)->assertNoContent();
         $this->assertSoftDeleted('comments', ['id' => $id]);
+        $this->assertDatabaseHas('comments', ['id' => $id, 'etatSup' => 1]);
         $this->getJson($message)->assertNotFound();
         $this->getJson($path)->assertOk()->assertJsonPath('meta.total', 0);
     }

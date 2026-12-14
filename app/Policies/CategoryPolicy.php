@@ -23,11 +23,7 @@ class CategoryPolicy
 
     public function create(User $user): bool
     {
-        return $user->is_active
-            && $user->hasAnyRole([
-                'admin',
-                'manager',
-            ]);
+        return $user->is_active && $user->isAdmin();
     }
 
     public function update(User $user, Category $category): bool
@@ -37,7 +33,7 @@ class CategoryPolicy
 
     public function delete(User $user, Category $category): bool
     {
-        return false;
+        return $this->create($user);
     }
 
     public function toggleStatus(

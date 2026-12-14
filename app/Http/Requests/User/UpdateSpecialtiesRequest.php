@@ -27,7 +27,7 @@ class UpdateSpecialtiesRequest extends FormRequest
                 'integer',
                 'distinct',
                 Rule::exists('categories', 'id')
-                    ->where('is_active', true),
+                    ->where('is_active', true)->whereNull('deleted_at'),
             ],
         ];
     }

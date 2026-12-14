@@ -15,6 +15,7 @@ class PriorityPolicy
                 'manager',
                 'technician',
                 'client',
+                'company_client',
             ]);
     }
 

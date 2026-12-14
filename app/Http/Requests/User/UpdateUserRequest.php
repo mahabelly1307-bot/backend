@@ -50,6 +50,7 @@ class UpdateUserRequest extends FormRequest
                 'max:30',
             ],
 
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'department_id' => [
                 'sometimes',
                 'nullable',
@@ -61,6 +62,8 @@ class UpdateUserRequest extends FormRequest
             'role_id' => ['prohibited'],
             'password' => ['prohibited'],
             'is_active' => ['prohibited'],
+            'category_ids' => ['sometimes', 'array', 'list'],
+            'category_ids.*' => ['integer', 'distinct', Rule::exists('categories', 'id')->whereNull('deleted_at')],
         ];
     }
 }

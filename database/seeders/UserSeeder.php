@@ -6,6 +6,7 @@ use Illuminate\Database\Seeder;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\Department;
+use App\Models\Company;
 use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
@@ -17,10 +18,8 @@ class UserSeeder extends Seeder
         }
 
         $roles = Role::pluck('id', 'slug');
-        $department = Department::where(
-            'name',
-            'Informatique'
-        )->firstOrFail();
+        $departments = Department::where('company_id', Company::INTERNAL_ID)
+            ->whereIn('name', ['Administration', 'Informatique', 'Commercial'])->pluck('id', 'name');
 
         $accounts = [
             ['Administrateur SupportDesk',
@@ -80,7 +79,11 @@ class UserSeeder extends Seeder
                     'name' => $account[0],
                     'password' => Hash::make($account[2]),
                     'role_id' => $roles[$account[3]],
-                    'department_id' => $department->id,
+                    'department_id' => $departments[match ($account[3]) {
+                        'admin' => 'Administration',
+                        'client' => null,
+                        default => 'Informatique',
+                    }] ?? null,
                     'email_verified_at' => now(),
                     'is_active' => true,
                 ])->save();

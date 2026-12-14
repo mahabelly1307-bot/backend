@@ -22,6 +22,8 @@ class ChangeRoleRequest extends FormRequest
                 'integer',
                 'exists:roles,id',
             ],
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
         ];
     }
 }

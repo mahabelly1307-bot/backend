@@ -8,6 +8,7 @@ enum UserRole: string
     case MANAGER = 'manager';
     case TECHNICIAN = 'technician';
     case CLIENT = 'client';
+    case COMPANY_CLIENT = 'company_client';
 
     public function label(): string
     {
@@ -15,7 +16,8 @@ enum UserRole: string
             self::ADMIN => 'Administrateur',
             self::MANAGER => 'Responsable support',
             self::TECHNICIAN => 'Technicien',
-            self::CLIENT => 'Client',
+            self::CLIENT => 'Client individuel',
+            self::COMPANY_CLIENT => 'Responsable entreprise',
         };
     }
 }

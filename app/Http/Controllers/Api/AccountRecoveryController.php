@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\OutboundMail;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
@@ -65,7 +66,7 @@ class AccountRecoveryController extends Controller
             $user->sendEmailVerificationNotification();
         }
 
-        return response()->json(['message' => $user->hasVerifiedEmail() ? 'Votre adresse est déjà vérifiée.' : 'Le lien de vérification a été envoyé.']);
+        return response()->json(['message' => $user->hasVerifiedEmail() ? 'Votre adresse est déjà vérifiée.' : 'L’envoi du lien de vérification est en cours.']);
     }
 
     public function verify(string $id, string $hash): RedirectResponse
@@ -82,7 +83,7 @@ class AccountRecoveryController extends Controller
 
     private function checkMailer(): void
     {
-        abort_if(! app()->environment('testing') && in_array(config('mail.default'), ['log', 'array', null], true),
+        abort_unless(OutboundMail::available(),
             503, 'Le service d’e-mail est indisponible.');
     }
 }

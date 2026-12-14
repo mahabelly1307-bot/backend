@@ -37,6 +37,7 @@ class EnsureAccountIsActive
             'manager',
             'technician',
             'client',
+            'company_client',
         ])) {
             return response()->json([
                 'success' => false,

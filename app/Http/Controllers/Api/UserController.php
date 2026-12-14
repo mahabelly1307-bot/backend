@@ -34,10 +34,14 @@ class UserController extends Controller
                 'exists:departments,id',
             ],
             'is_active' => ['nullable', 'boolean'],
+            'clients_only' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $query = User::with(['role', 'department']);
+        $query = User::with(['role', 'department.company', 'company']);
+        if ($request->boolean('clients_only')) {
+            $query->clients();
+        }
 
         if ($request->filled('search')) {
 
@@ -92,7 +96,8 @@ class UserController extends Controller
         return new UserResource(
             $user->load([
                 'role',
-                'department',
+                'department.company',
+                'company',
                 'specialties',
             ])
         );
@@ -120,7 +125,8 @@ class UserController extends Controller
     ) {
         $user = $this->userService->changeRole(
             $user,
-            (int) $request->validated('role_id')
+            (int) $request->validated('role_id'),
+            $request->safe()->only(['company_id', 'department_id']),
         );
 
         return response()->json([
@@ -203,7 +209,7 @@ class UserController extends Controller
 
         return UserResource::collection(
             User::onlyTrashed()
-                ->with(['role', 'department'])
+                ->with(['role', 'department.company', 'company'])
                 ->latest('deleted_at')
                 ->paginate($request->integer('per_page', 15))
         );

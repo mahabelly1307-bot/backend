@@ -17,6 +17,7 @@ class RatingPolicy
                 'manager',
                 'technician',
                 'client',
+                'company_client',
             ]);
     }
 

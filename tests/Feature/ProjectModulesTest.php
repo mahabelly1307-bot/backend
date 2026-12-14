@@ -60,7 +60,7 @@ class ProjectModulesTest extends TestCase
         $this->getJson($base.'/attachments/'.$id)->assertNotFound();
     }
 
-    public function test_attachment_limits_and_mime_are_validated_and_deletion_removes_the_object(): void
+    public function test_attachment_limits_and_mime_are_validated_and_deletion_hides_the_private_file(): void
     {
         Storage::fake('local');
         $owner = User::factory()->client()->create();
@@ -80,7 +80,10 @@ class ProjectModulesTest extends TestCase
             ->assertCreated()->json('data.0.id');
         $saved = $ticket->attachments()->findOrFail($id);
         $this->deleteJson($path.'/'.$id)->assertNoContent();
-        Storage::disk('local')->assertMissing($saved->path);
+        $this->assertDatabaseHas('attachments', ['id' => $id, 'etatSup' => 1]);
+        Storage::disk('local')->assertExists($saved->path);
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
+        $this->get($path.'/'.$id)->assertNotFound();
     }
 
     public function test_rating_uses_the_recorded_resolver_and_respects_scope_and_edit_window(): void
@@ -129,8 +132,14 @@ class ProjectModulesTest extends TestCase
             ->assertJsonPath('items.data.0.data.event', 'comment.created')->assertDontSee('Détail confidentiel');
         $foreign = $admin->notifications()->where('data', 'like', '%internal_created%')->firstOrFail();
         $this->patchJson('/api/notifications/'.$foreign->id.'/read')->assertNotFound();
-        $this->patchJson('/api/notifications/'.$inbox->json('items.data.0.id').'/read')->assertNoContent();
+        $this->deleteJson('/api/notifications/'.$foreign->id)->assertNotFound();
+        $notification = '/api/notifications/'.$inbox->json('items.data.0.id');
+        $this->patchJson($notification.'/read')->assertNoContent();
         $this->getJson('/api/notifications')->assertOk()->assertJsonPath('unread', 0);
+        $this->deleteJson($notification)->assertNoContent();
+        $this->assertDatabaseHas('notifications', ['id' => $inbox->json('items.data.0.id'), 'etatSup' => 1]);
+        $this->getJson('/api/notifications')->assertOk()->assertJsonPath('items.total', 0);
+        $this->patchJson($notification.'/read')->assertNotFound();
     }
 
     public function test_sla_monitoring_alerts_once_per_milestone_and_honors_the_setting(): void
@@ -180,6 +189,13 @@ class ProjectModulesTest extends TestCase
         $this->putJson('/api/knowledge/'.$slug, array_replace($article, ['is_published' => true]))->assertOk();
         Sanctum::actingAs($client);
         $this->getJson('/api/knowledge/'.$slug)->assertOk()->assertJsonPath('data.content', $article['content']);
+        $this->deleteJson('/api/knowledge/'.$slug)->assertForbidden();
+
+        Sanctum::actingAs($admin);
+        $this->deleteJson('/api/knowledge/'.$slug)->assertNoContent();
+        $this->assertDatabaseHas('knowledge_articles', ['slug' => $slug, 'etatSup' => 1, 'content' => $article['content']]);
+        $this->getJson('/api/knowledge')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/knowledge/'.$slug)->assertNotFound();
     }
 
     public function test_statistics_and_csv_are_scoped_and_csv_escapes_formulas(): void
@@ -237,13 +253,16 @@ class ProjectModulesTest extends TestCase
         $client = User::factory()->client()->create();
         $tech = User::factory()->technician()->create();
         $category = Category::create(['name' => 'Réseau', 'is_active' => true]);
-        $data = ['title' => 'Ticket pour le client', 'description' => 'Détail', 'category_id' => $category->id, 'priority_id' => Priority::firstOrFail()->id];
+        $data = [
+            'title' => 'Ticket pour le client', 'description' => 'Détail', 'contact_phone' => '+212 6 12 34 56 78',
+            'category_id' => $category->id, 'priority_id' => Priority::firstOrFail()->id,
+        ];
 
         Sanctum::actingAs($client);
         $this->postJson('/api/tickets', $data + ['client_id' => $client->id])->assertForbidden();
         Sanctum::actingAs($admin);
         $id = $this->postJson('/api/tickets', $data + ['client_id' => $client->id])->assertCreated()->json('data.id');
-        $this->assertDatabaseHas('tickets', ['id' => $id, 'user_id' => $client->id]);
+        $this->assertDatabaseHas('tickets', ['id' => $id, 'user_id' => $client->id, 'contact_phone' => $data['contact_phone']]);
         $path = "/api/tickets/{$id}";
         $this->putJson($path.'/assignment', ['technician_id' => $tech->id])->assertOk();
         $this->deleteJson($path.'/assignment')->assertOk()->assertJsonPath('data.technician', null)->assertJsonPath('data.status.slug', 'new');

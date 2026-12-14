@@ -22,6 +22,7 @@ class Ticket extends Model
         'resolved_by',
         'title',
         'description',
+        'contact_phone',
         'resolution',
         'first_response_due_at',
         'first_response_at',
@@ -62,7 +63,7 @@ class Ticket extends Model
 
     public function category()
     {
-        return $this->belongsTo(Category::class);
+        return $this->belongsTo(Category::class)->withTrashed();
     }
 
     public function priority()
@@ -77,7 +78,7 @@ class Ticket extends Model
 
     public function department()
     {
-        return $this->belongsTo(Department::class);
+        return $this->belongsTo(Department::class)->withTrashed();
     }
 
     public function resolvedBy()
@@ -153,6 +154,10 @@ class Ticket extends Model
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         return match (true) {
+            $user->isCompanyClient() && $user->company_id !== null => $query->where(fn ($tickets) => $tickets
+                ->where('tickets.company_id', $user->company_id)
+                ->orWhere(fn ($personal) => $personal->whereNull('tickets.company_id')->where('tickets.user_id', $user->id))),
+            $user->isCompanyClient() => $query->whereRaw('1 = 0'),
             $user->isClient() => $query->forClient($user->id),
             $user->isTechnician() => $query->forTechnician($user->id),
             $user->hasAnyRole(['admin', 'manager']) => $query,

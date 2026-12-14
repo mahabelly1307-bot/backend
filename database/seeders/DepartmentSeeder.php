@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use App\Models\Department;
+use App\Models\Company;
 
 class DepartmentSeeder extends Seeder
 {
@@ -18,8 +19,8 @@ class DepartmentSeeder extends Seeder
         ];
 
         foreach ($departments as $name => $description) {
-            Department::updateOrCreate(
-                ['name' => $name],
+            Department::withTrashed()->updateOrCreate(
+                ['name' => $name, 'company_id' => Company::INTERNAL_ID],
                 [
                     'description' => $description,
                     'is_active' => true,

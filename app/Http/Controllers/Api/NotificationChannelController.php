@@ -49,10 +49,15 @@ class NotificationChannelController extends Controller
             $userId = $request->user()->id;
             $hash = hash('sha256', $data['endpoint']);
             $values = ['endpoint' => $data['endpoint']] + $data['keys'];
-            $subscription = PushSubscription::firstOrCreate(['endpoint_hash' => $hash], $values + ['user_id' => $userId]);
-            $subscription = PushSubscription::lockForUpdate()->findOrFail($subscription->id);
+            $subscription = PushSubscription::withTrashed()->firstOrCreate(['endpoint_hash' => $hash], $values + ['user_id' => $userId]);
+            $subscription = PushSubscription::withTrashed()->lockForUpdate()->findOrFail($subscription->id);
             abort_unless($subscription->user_id === $userId, 409, 'Cet abonnement est associé à un autre compte.');
-            $subscription->update($values);
+            $subscription->fill($values);
+            if ($subscription->trashed()) {
+                $subscription->restore();
+            } else {
+                $subscription->save();
+            }
         }, attempts: 3);
 
         return response()->noContent();

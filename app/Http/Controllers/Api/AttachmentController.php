@@ -118,18 +118,12 @@ class AttachmentController extends Controller
 
     public function destroy(Request $request, string $ticket, string $attachment): Response
     {
-        $path = DB::transaction(function () use ($request, $ticket, $attachment) {
+        DB::transaction(function () use ($request, $ticket, $attachment) {
             $model = $this->ticket($request, $ticket, lock: true);
             $file = $this->visibleAttachments($request, $model)->lockForUpdate()->findOrFail($attachment);
             Gate::authorize('delete', $file);
             $file->delete();
-
-            return $file->path;
         }, attempts: 3);
-
-        if (! Storage::disk('local')->delete($path)) {
-            report(new \RuntimeException('La suppression d’un fichier privé a échoué.'));
-        }
 
         return response()->noContent();
     }

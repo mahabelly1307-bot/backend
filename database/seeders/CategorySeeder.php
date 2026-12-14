@@ -33,7 +33,7 @@ class CategorySeeder extends Seeder
         ];
 
         foreach ($categories as $category) {
-            Category::updateOrCreate(
+            Category::withTrashed()->updateOrCreate(
                 ['name' => $category[0]],
                 [
                     'icon' => $category[1],

@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use App\Models\Role;
-use App\Models\Department;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -27,8 +26,6 @@ class UserFactory extends Factory
             'role_id' => Role::where('slug', 'client')
                 ->firstOrFail()->id,
 
-            'department_id' => Department::inRandomOrder()
-                ->first()?->id,
 
             'phone' => fake()->numerify('06########'),
             'is_active' => true,

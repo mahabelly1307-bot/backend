@@ -9,6 +9,7 @@ use App\Http\Resources\TicketHistoryResource;
 use App\Http\Resources\TicketResource;
 use App\Models\Category;
 use App\Models\Department;
+use App\Models\Company;
 use App\Models\Setting;
 use App\Models\Status;
 use App\Models\Ticket;
@@ -99,7 +100,6 @@ class TicketController extends Controller
     {
         $ticket = DB::transaction(function () use ($request, $sla) {
             $data = $request->validated();
-            $this->ensureActiveReferences($data);
 
             $status = Status::where('slug', TicketStatus::NEW->value)->firstOrFail();
             $actor = $request->user();
@@ -111,9 +111,16 @@ class TicketController extends Controller
                     throw ValidationException::withMessages(['client_id' => 'Choisissez un client actif.']);
                 }
             }
+            $companyId = $owner->isCompanyClient() ? $owner->company_id : null;
+            abort_if($owner->isCompanyClient() && $companyId === null, 403);
+            if ($owner->isClient() && $companyId === null && isset($data['department_id'])) {
+                throw ValidationException::withMessages(['department_id' => 'Les tickets individuels sont sans département.']);
+            }
+            $this->ensureActiveReferences($data, $companyId ?? Company::INTERNAL_ID);
 
             $ticket = new Ticket(Arr::except($data, ['client_id']));
             $ticket->user_id = $owner->id;
+            $ticket->company_id = $companyId;
             $ticket->status()->associate($status);
             $ticket->created_at = now();
             $ticket->fill($sla->calculateDeadlines($ticket->priority_id, $ticket->created_at));
@@ -164,7 +171,14 @@ class TicketController extends Controller
             }
 
             $references = array_intersect_key($data, array_flip($changed));
-            $this->ensureActiveReferences($references);
+            $companyId = null;
+            if (isset($references['department_id'])) {
+                if ($model->company_id === null && $model->user?->isClient()) {
+                    throw ValidationException::withMessages(['department_id' => 'Les tickets individuels sont sans département.']);
+                }
+                $companyId = $model->company_id ?? Company::INTERNAL_ID;
+            }
+            $this->ensureActiveReferences($references, $companyId);
 
             $before = $model->getOriginal();
             $model->save();
@@ -173,6 +187,20 @@ class TicketController extends Controller
             $this->record($request, $model, 'ticket.updated', 'Ticket modifié.',
                 array_intersect_key($before, array_flip($metadata)),
                 $model->only($metadata) + ['changed_fields' => $changed]);
+        });
+    }
+
+    public function updateContactPhone(Request $request, string $ticket): TicketResource
+    {
+        return $this->mutate($request, $ticket, function (Ticket $model) use ($request) {
+            Gate::authorize('updateContactPhone', $model);
+            $data = $request->validate(['contact_phone' => StoreTicketRequest::CONTACT_PHONE_RULES], StoreTicketRequest::CONTACT_PHONE_MESSAGES);
+            $model->fill($data);
+
+            if ($model->isDirty('contact_phone')) {
+                $model->save();
+                $this->record($request, $model, 'ticket.updated', 'Téléphone de contact modifié.');
+            }
         });
     }
 
@@ -324,14 +352,14 @@ class TicketController extends Controller
         return new TicketResource($ticket);
     }
 
-    private function ensureActiveReferences(array $data): void
+    private function ensureActiveReferences(array $data, ?int $companyId): void
     {
         if (isset($data['category_id']) && Category::active()->lockForUpdate()->find($data['category_id']) === null) {
             throw ValidationException::withMessages(['category_id' => 'Choisissez une catégorie active.']);
         }
 
-        if (isset($data['department_id']) && Department::active()->lockForUpdate()->find($data['department_id']) === null) {
-            throw ValidationException::withMessages(['department_id' => 'Choisissez un département actif.']);
+        if (isset($data['department_id'])) {
+            Department::forClient($data['department_id'], $companyId);
         }
     }
 

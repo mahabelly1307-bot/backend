@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AccountRecoveryController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\TechnicianController;
 use App\Http\Controllers\Api\DepartmentController;
+use App\Http\Controllers\Api\CompanyController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\PriorityController;
 use App\Http\Controllers\Api\StatusController;
@@ -84,7 +85,7 @@ Route::middleware([
 
     // Administration des catégories
 
-    Route::middleware('role:admin,manager')
+    Route::middleware('role:admin')
         ->group(function () {
 
         Route::post('/categories', [
@@ -101,6 +102,8 @@ Route::middleware([
             CategoryController::class,
             'updateStatus'
         ]);
+
+        Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
     });
 
     // Consultation des SLA
@@ -156,6 +159,8 @@ Route::prefix('auth')->group(function () {
 
 
     // Routes publiques
+
+    Route::get('/departments', [AuthController::class, 'registrationDepartments'])->middleware('throttle:30,1');
 
     Route::post('/register', [
         AuthController::class,
@@ -245,6 +250,7 @@ Route::middleware([
         Route::post('rating', [RatingController::class, 'store'])->name('rating.store');
         Route::put('rating', [RatingController::class, 'update'])->name('rating.update');
         Route::get('history', [TicketController::class, 'history'])->name('history');
+        Route::patch('contact-phone', [TicketController::class, 'updateContactPhone'])->name('contact-phone');
         Route::patch('priority', [TicketController::class, 'priority'])->name('priority');
         Route::patch('status', [TicketController::class, 'transition'])->name('status');
         Route::put('assignment', [TicketController::class, 'assign'])->name('assignment');
@@ -316,6 +322,13 @@ Route::middleware([
             UserController::class
         );
 
+        Route::get('/companies', [CompanyController::class, 'index']);
+        Route::post('/companies', [CompanyController::class, 'store']);
+    });
+
+    Route::middleware('role:admin,company_client')->group(function () {
+        Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereNumber('company');
+
         // Gestion des départements
 
         Route::post('/departments', [
@@ -332,6 +345,7 @@ Route::middleware([
             DepartmentController::class,
             'updateStatus'
         ]);
+        Route::delete('/departments/{department}', [DepartmentController::class, 'destroy']);
     });
 
     /*

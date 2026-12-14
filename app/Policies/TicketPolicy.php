@@ -34,6 +34,7 @@ class TicketPolicy
                 'manager',
                 'technician',
                 'client',
+                'company_client',
             ]);
     }
 
@@ -45,6 +46,11 @@ class TicketPolicy
 
         if ($this->isSupervisor($user)) {
             return true;
+        }
+
+        if ($user->isCompanyClient()) {
+            return $user->company_id !== null && ($ticket->company_id === $user->company_id
+                || ($ticket->company_id === null && $ticket->user_id === $user->id));
         }
 
         if ($user->isClient()) {
@@ -61,6 +67,7 @@ class TicketPolicy
                 'admin',
                 'manager',
                 'client',
+                'company_client',
             ]);
     }
 
@@ -79,6 +86,14 @@ class TicketPolicy
                 $user->isClient()
                 && $ticket->user_id === $user->id
             );
+    }
+
+    public function updateContactPhone(User $user, Ticket $ticket): bool
+    {
+        return $user->is_active
+            && !$ticket->trashed()
+            && !in_array($ticket->status?->slug, ['closed', 'cancelled'], true)
+            && ($this->isSupervisor($user) || ($user->isClient() && $ticket->user_id === $user->id && $this->view($user, $ticket)));
     }
 
     public function assign(User $user, Ticket $ticket): bool

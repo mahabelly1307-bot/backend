@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\Company;
 use App\Models\Department;
 use App\Models\Priority;
 use App\Models\Setting;
@@ -168,6 +169,7 @@ class TicketWorkflowTest extends TestCase
         Sanctum::actingAs($admin);
         $this->deleteJson($path)->assertNoContent();
         $this->assertSoftDeleted($ticket);
+        $this->assertDatabaseHas('tickets', ['id' => $ticket->id, 'etatSup' => 1]);
         $this->getJson($path)->assertNotFound();
         $this->getJson('/api/tickets?archived=1')->assertOk()->assertJsonPath('meta.total', 1);
         $this->getJson($path.'?archived=1')->assertOk();
@@ -177,7 +179,8 @@ class TicketWorkflowTest extends TestCase
         $this->patchJson($path.'/restore')->assertForbidden();
 
         Sanctum::actingAs($admin);
-        $this->patchJson($path.'/restore')->assertOk()->assertJsonPath('data.deleted_at', null);
+        $this->patchJson($path.'/restore')->assertOk()->assertJsonPath('data.deleted_at', null)->assertJsonPath('data.etatSup', 0);
+        $this->assertDatabaseHas('tickets', ['id' => $ticket->id, 'etatSup' => 0]);
         $this->getJson($path)->assertOk()->assertJsonPath('data.status.slug', 'cancelled');
         $this->assertDatabaseHas('ticket_histories', ['ticket_id' => $ticket->id, 'action' => 'ticket.restored']);
     }
@@ -206,17 +209,18 @@ class TicketWorkflowTest extends TestCase
 
     public function test_list_filters_dates_reference_fields_and_technicians_inside_scope(): void
     {
-        $client = User::factory()->client()->create();
+        $company = Company::create(['name' => 'Atlas']);
+        $client = User::factory()->withRole('company_client')->create(['company_id' => $company->id]);
         $other = User::factory()->client()->create();
         $manager = User::factory()->manager()->create();
         $technician = User::factory()->technician()->create();
-        $department = Department::create(['name' => 'Assistance', 'is_active' => true]);
+        $department = $company->departments()->create(['name' => 'Assistance', 'is_active' => true]);
         $category = Category::create(['name' => 'Réseau', 'is_active' => true]);
         $this->travelTo(now()->setDate(2026, 12, 12)->startOfDay());
         $first = $this->createTicket($client, $category, $department);
         $this->travelTo(now()->addDay());
         $second = $this->createTicket($client, $category, $department);
-        $third = $this->createTicket($other, $category, $department);
+        $third = $this->createTicket($other, $category);
 
         Sanctum::actingAs($manager);
         foreach ([$first, $second, $third] as $ticket) {
@@ -246,6 +250,7 @@ class TicketWorkflowTest extends TestCase
         $id = $this->postJson('/api/tickets', [
             'title' => 'Équipement indisponible',
             'description' => 'Le poste ne répond plus.',
+            'contact_phone' => '+212 6 12 34 56 78',
             'category_id' => $category->id,
             'priority_id' => $priority->id,
             'department_id' => $department?->id,

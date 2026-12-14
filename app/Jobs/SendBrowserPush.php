@@ -39,7 +39,12 @@ class SendBrowserPush implements ShouldBeUnique, ShouldQueue
         }
 
         $target = PushSubscription::find($this->subscriptionId);
-        if ($target === null || ! User::active()->whereKey($target->user_id)->exists() || ! BrowserPush::supportedEndpoint($target->endpoint)) {
+        if ($target === null || ! BrowserPush::supportedEndpoint($target->endpoint)) {
+            return;
+        }
+
+        $owner = User::active()->find($target->user_id, ['id']);
+        if ($owner === null || ! $owner->notifications()->whereKey($this->notificationId)->exists()) {
             return;
         }
 

@@ -16,6 +16,8 @@ class UserResource extends JsonResource
             'phone' => $this->phone,
             'avatar' => $this->avatar,
             'is_active' => $this->is_active,
+            'company_id' => $this->company_id,
+            'company' => $this->whenLoaded('company', fn () => $this->company->only(['id', 'name'])),
 
             'role' => $this->whenLoaded('role', fn () => [
                 'id' => $this->role->id,
@@ -23,11 +25,15 @@ class UserResource extends JsonResource
                 'slug' => $this->role->slug,
             ]),
 
-            'department' => $this->whenLoaded(
+            'department' => $this->role?->slug === 'client' ? null : $this->whenLoaded(
                 'department',
                 fn () => [
                     'id' => $this->department->id,
                     'name' => $this->department->name,
+                    'company_id' => $this->department->company_id,
+                    'company' => $this->department->relationLoaded('company')
+                        ? $this->department->company?->only(['id', 'name'])
+                        : null,
                 ]
             ),
 
@@ -48,6 +54,7 @@ class UserResource extends JsonResource
 ),
 
 'deleted_at' => $this->deleted_at?->toISOString(),
+'etatSup' => (int) $this->resource->trashed(),
 
 'updated_at' => $this->updated_at?->toISOString(),
         ];

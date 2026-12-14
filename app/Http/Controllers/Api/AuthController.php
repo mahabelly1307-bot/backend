@@ -9,6 +9,7 @@ use App\Http\Requests\Auth\UpdateProfileRequest;
 use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Models\Company;
 use App\Models\Role;
 use App\Models\Setting;
 use Illuminate\Http\Request;
@@ -19,6 +20,13 @@ use Illuminate\Support\Facades\DB;
 class AuthController extends Controller
 {
     // Inscription d'un client
+
+    public function registrationDepartments(): JsonResponse
+    {
+        abort_unless(Setting::getValue('registration_enabled', true), 403, 'Les inscriptions sont désactivées.');
+
+        return response()->json(['data' => []]);
+    }
 
     public function register(
         RegisterRequest $request
@@ -33,7 +41,7 @@ class AuthController extends Controller
 
         $data = $request->validated();
 
-        $role = Role::where('slug', 'client')
+        $role = Role::where('slug', isset($data['company_name']) ? 'company_client' : 'client')
             ->firstOrFail();
 
         $user = DB::transaction(function () use ($data, $role) {
@@ -48,6 +56,13 @@ class AuthController extends Controller
             ]);
 
             $user->role_id = $role->id;
+            if (isset($data['company_name'])) {
+                $company = Company::create(['name' => $data['company_name']]);
+                $user->company_id = $company->id;
+                if (isset($data['department_name'])) {
+                    $user->department_id = $company->departments()->create(['name' => $data['department_name']])->id;
+                }
+            }
             $user->is_active = true;
 
             $user->save();
@@ -55,7 +70,7 @@ class AuthController extends Controller
             return $user;
         });
 
-        $user->load(['role', 'department']);
+        $user->load(['role', 'department.company', 'company']);
 
         return response()->json([
             'success' => true,
@@ -72,7 +87,7 @@ class AuthController extends Controller
 
         $data = $request->validated();
 
-        $user = User::with(['role', 'department'])
+        $user = User::with(['role', 'department.company', 'company'])
             ->where('email', $data['email'])
             ->first();
 
@@ -98,6 +113,7 @@ class AuthController extends Controller
             'manager',
             'technician',
             'client',
+            'company_client',
         ])) {
             return response()->json([
                 'success' => false,
@@ -126,7 +142,7 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user()
-            ->load(['role', 'department']);
+            ->load(['role', 'department.company', 'company']);
 
         return response()->json([
             'success' => true,
@@ -156,7 +172,7 @@ class AuthController extends Controller
 
         $user->save();
 
-        $user->load(['role', 'department']);
+        $user->load(['role', 'department.company', 'company']);
 
         return response()->json([
             'success' => true,

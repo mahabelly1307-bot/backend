@@ -57,6 +57,7 @@ class StoreUserRequest extends FormRequest
                 'exists:roles,id',
             ],
 
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'department_id' => [
                 'nullable',
                 'integer',
@@ -68,6 +69,16 @@ class StoreUserRequest extends FormRequest
                 'sometimes',
                 'boolean',
             ],
+            'category_ids' => ['sometimes', 'array', 'list', 'min:1'],
+            'category_ids.*' => ['integer', 'distinct', Rule::exists('categories', 'id')->where('is_active', true)->whereNull('deleted_at')],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'category_ids.min' => 'Choisissez au moins une spécialité.',
+            'category_ids.*.exists' => 'Choisissez uniquement des spécialités actives.',
         ];
     }
 }

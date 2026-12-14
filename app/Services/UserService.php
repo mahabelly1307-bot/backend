@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\AuditLog;
+use App\Models\Department;
+use App\Models\Company;
+use App\Models\Category;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -25,19 +28,25 @@ class UserService
             ]);
 
             $user->role_id = $data['role_id'];
-            $user->department_id = $data['department_id'] ?? null;
+            $this->setAccountAffiliation($user, $data);
             $user->is_active = $data['is_active'] ?? true;
 
             $user->save();
+
+            $snapshot = $this->snapshot($user);
+            if (isset($data['category_ids'])) {
+                $this->syncSpecialties($user, $data['category_ids']);
+                $snapshot['category_ids'] = $data['category_ids'];
+            }
 
             $this->audit(
                 'user.created',
                 $user,
                 null,
-                $this->snapshot($user)
+                $snapshot
             );
 
-            return $user->load(['role', 'department']);
+            return $user->load(['role', 'department.company', 'company', ...($user->isTechnician() ? ['specialties'] : [])]);
         });
     }
 
@@ -57,8 +66,8 @@ class UserService
                     ->all()
             );
 
-            if (array_key_exists('department_id', $data)) {
-                $user->department_id = $data['department_id'];
+            if (array_key_exists('department_id', $data) || isset($data['company_id'])) {
+                $this->setAccountAffiliation($user, $data);
             }
 
             if ($user->isDirty('email')) {
@@ -68,20 +77,57 @@ class UserService
 
             $user->save();
 
+            $updated = $this->snapshot($user);
+            if (array_key_exists('category_ids', $data)) {
+                $old['category_ids'] = $user->specialties()->pluck('categories.id')->all();
+                $this->syncSpecialties($user, $data['category_ids'], $old['category_ids']);
+                $updated['category_ids'] = $data['category_ids'];
+                $user->load('specialties');
+            }
+
             $this->audit(
                 'user.updated',
                 $user,
                 $old,
-                $this->snapshot($user)
+                $updated
             );
 
-            return $user->load(['role', 'department']);
+            return $user->load(['role', 'department.company', 'company']);
         });
     }
 
-    public function changeRole(User $user, int $roleId): User
+    private function setAccountAffiliation(User $user, array $data): void
     {
-        return DB::transaction(function () use ($user, $roleId) {
+        $departmentId = $data['department_id'] ?? null;
+        $companyId = $data['company_id'] ?? null;
+        if ($user->isCompanyClient()) {
+            $company = Company::query()->where('id', '!=', Company::INTERNAL_ID)->lockForUpdate()->find($companyId ?? $user->company_id);
+            if ($company === null) {
+                throw ValidationException::withMessages(['company_id' => 'Choisissez une entreprise cliente.']);
+            }
+            $occupied = User::withTrashed()->where('company_id', $company->id)
+                ->when($user->exists, fn ($query) => $query->whereKeyNot($user->id))->exists();
+            if ($occupied) {
+                throw ValidationException::withMessages(['company_id' => 'Cette entreprise a déjà un compte principal.']);
+            }
+            $user->company_id = $company->id;
+            $user->department_id = $departmentId === null ? null : Department::forClient($departmentId, $company->id)->id;
+
+            return;
+        }
+        if ($companyId !== null || ($user->isClient() && $departmentId !== null)) {
+            throw ValidationException::withMessages([
+                $companyId !== null ? 'company_id' : 'department_id' => 'Ce type de compte ne peut pas être rattaché à une entreprise cliente ou à ses services.',
+            ]);
+        }
+
+        $user->company_id = null;
+        $user->department_id = $departmentId === null ? null : Department::forClient($departmentId, Company::INTERNAL_ID)->id;
+    }
+
+    public function changeRole(User $user, int $roleId, array $department): User
+    {
+        return DB::transaction(function () use ($user, $roleId, $department) {
 
             $this->lockAdminRole();
 
@@ -92,7 +138,7 @@ class UserService
             $newRole = Role::findOrFail($roleId);
 
             if ($user->role_id === $newRole->id) {
-                return $user->load(['role', 'department']);
+                return $user->load(['role', 'department.company', 'company']);
             }
 
             if ($newRole->slug !== 'admin') {
@@ -110,6 +156,15 @@ class UserService
             $old = $this->snapshot($user);
 
             $user->role_id = $newRole->id;
+            $user->setRelation('role', $newRole);
+            if ($user->isClient()) {
+                $this->setAccountAffiliation($user, $department);
+            } else {
+                $user->company_id = null;
+                if ($user->department?->company_id !== Company::INTERNAL_ID) {
+                    $user->department_id = null;
+                }
+            }
             $user->save();
 
             // Révoquer les anciennes sessions API.
@@ -122,7 +177,7 @@ class UserService
                 $this->snapshot($user)
             );
 
-            return $user->load(['role', 'department']);
+            return $user->load(['role', 'department.company', 'company']);
         });
     }
 
@@ -157,7 +212,7 @@ class UserService
                 $this->snapshot($user)
             );
 
-            return $user->load(['role', 'department']);
+            return $user->load(['role', 'department.company', 'company']);
         });
     }
 
@@ -215,7 +270,7 @@ class UserService
                 $this->snapshot($user)
             );
 
-            return $user->load(['role', 'department']);
+            return $user->load(['role', 'department.company', 'company']);
         });
     }
 
@@ -230,17 +285,11 @@ class UserService
                 ->lockForUpdate()
                 ->findOrFail($user->id);
 
-            if (!$user->isTechnician()) {
-                throw ValidationException::withMessages([
-                    'user' => 'Cet utilisateur n’est pas un technicien.',
-                ]);
-            }
-
             $old = $user->specialties()
                 ->pluck('categories.id')
                 ->all();
 
-            $user->specialties()->sync($categoryIds);
+            $this->syncSpecialties($user, $categoryIds);
 
             $this->audit(
                 'user.specialties_updated',
@@ -251,10 +300,27 @@ class UserService
 
             return $user->load([
                 'role',
-                'department',
+                'department.company',
+                'company',
                 'specialties',
             ]);
         });
+    }
+
+    private function syncSpecialties(User $user, array $categoryIds, array $existing = []): void
+    {
+        if (!$user->isTechnician()) {
+            throw ValidationException::withMessages(['category_ids' => 'Seuls les comptes techniciens peuvent avoir des spécialités.']);
+        }
+
+        $allowedIds = Category::query()->whereKey($categoryIds)
+            ->where(fn ($query) => $query->active()->orWhereIn('id', $existing))
+            ->orderBy('id')->lockForUpdate()->pluck('id');
+        if ($allowedIds->count() !== count($categoryIds)) {
+            throw ValidationException::withMessages(['category_ids' => 'Choisissez uniquement des spécialités actives.']);
+        }
+
+        $user->specialties()->sync($allowedIds->all());
     }
 
     public function resetPassword(
