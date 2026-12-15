@@ -65,6 +65,10 @@ class TicketTest extends TestCase
             'due_at' => '2000-01-01',
         ])->assertCreated()
             ->assertJsonPath('data.status.slug', 'new')
+            ->assertJsonPath('data.requester.name', $client->name)
+            ->assertJsonPath('data.company', null)
+            ->assertJsonPath('data.technician', null)
+            ->assertJsonPath('data.resolver', null)
             ->assertJsonPath('data.department', null)
             ->assertJsonPath('data.contact_phone', $this->payload()['contact_phone'])
             ->assertJsonPath('data.first_response_due_at', now()->addMinutes($policy->response_minutes)->toISOString())
@@ -126,6 +130,9 @@ class TicketTest extends TestCase
         $companyTicket = array_replace($this->payload(), ['contact_phone' => '05 28 12 34 56', 'department_id' => $atlasService]);
         $ticketId = $this->postJson('/api/tickets', $companyTicket)->assertCreated()
             ->assertJsonPath('data.contact_phone', $companyTicket['contact_phone'])->json('data.id');
+        $this->getJson('/api/tickets')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.requester.name', $client->name)
+            ->assertJsonPath('data.0.company.name', 'Atlas');
         $this->getJson("/api/tickets/{$otherTicket}")->assertNotFound();
         $this->getJson('/api/dashboard/statistics')->assertOk()->assertJsonPath('data.total', 1);
         $this->patchJson("/api/tickets/{$ticketId}", ['department_id' => $noriaService])
@@ -198,6 +205,8 @@ class TicketTest extends TestCase
 
         Sanctum::actingAs($technician);
         $this->getJson('/api/tickets')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $mine)
+            ->assertJsonPath('data.0.requester', $client->only(['id', 'name']))
+            ->assertJsonPath('data.0.technician.name', $technician->name)
             ->assertJsonMissingPath('data.0.contact_phone');
         $this->getJson("/api/tickets/{$mine}")->assertOk()->assertJsonPath('data.contact_phone', $this->payload()['contact_phone']);
         $this->getJson("/api/tickets/{$theirs}")->assertNotFound();

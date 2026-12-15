@@ -68,9 +68,11 @@ class TicketWorkflowTest extends TestCase
         $ticket = $this->createTicket($owner);
         $path = '/api/tickets/'.$ticket->id;
 
+        $this->getJson('/api/tickets')->assertOk()->assertJsonPath('data.0.can_assign', false);
         $this->putJson($path.'/assignment', ['technician_id' => $first->id])->assertForbidden();
 
         Sanctum::actingAs($manager);
+        $this->getJson('/api/tickets')->assertOk()->assertJsonPath('data.0.can_assign', true);
         $this->putJson($path.'/assignment', ['technician_id' => $inactive->id])
             ->assertUnprocessable()->assertJsonValidationErrors('technician_id');
         $this->putJson($path.'/assignment', ['technician_id' => $first->id])
@@ -119,13 +121,18 @@ class TicketWorkflowTest extends TestCase
         $this->assertNull($ticket->fresh()->first_response_at);
 
         Sanctum::actingAs($owner);
-        $this->patchJson($path.'/status', ['status' => 'closed'])->assertOk()->assertJsonPath('data.status.slug', 'closed');
+        $this->patchJson($path.'/status', ['status' => 'closed'])->assertOk()
+            ->assertJsonPath('data.status.slug', 'closed')->assertJsonPath('data.can_assign', false);
         $this->assertNotNull($ticket->fresh()->closed_at);
         $this->assertFalse($ticket->activeAssignment()->exists());
+        $this->getJson('/api/tickets')->assertOk()
+            ->assertJsonPath('data.0.id', $ticket->id)
+            ->assertJsonPath('data.0.technician', null)
+            ->assertJsonPath('data.0.resolver.name', $technician->name);
         $this->patchJson($path.'/status', ['status' => 'reopened'])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->patchJson($path.'/status', ['status' => 'reopened', 'reason' => 'La panne est revenue.'])
             ->assertOk()->assertJsonPath('data.status.slug', 'reopened')
-            ->assertJsonPath('data.resolution', null)->assertJsonPath('data.resolved_at', null)
+            ->assertJsonPath('data.resolution', null)->assertJsonPath('data.resolved_at', null)->assertJsonPath('data.resolver', null)
             ->assertJsonPath('data.closed_at', null)->assertJsonPath('data.due_at', $ticket->due_at->toISOString());
         $this->assertNull($ticket->fresh()->resolved_by);
         $this->getJson($path.'/history')->assertOk()->assertDontSee('La panne est revenue.');

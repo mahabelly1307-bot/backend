@@ -31,7 +31,10 @@ use Illuminate\Validation\ValidationException;
 
 class TicketController extends Controller
 {
-    private const RELATIONS = ['category', 'priority', 'status', 'department', 'activeAssignment.technician'];
+    private const RELATIONS = [
+        'category', 'priority', 'status', 'department',
+        'user:id,name', 'company:id,name', 'activeAssignment.technician:id,name', 'resolvedBy:id,name',
+    ];
 
     private const PUBLIC_EVENTS = [
         'created', 'assigned', 'resolved', 'closed', 'on_hold', 'reopened', 'cancelled',
